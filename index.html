@@ -10,7 +10,7 @@
       theme: {
         extend: {
           colors: {
-            maleza: {
+            taqueria: {
               dark: '#203322',
               DEFAULT: '#2F4832',
               light: '#5B755E',
@@ -23,19 +23,93 @@
     }
   </script>
 </head>
-<body class="bg-maleza-cream font-sans text-maleza-dark min-h-screen">
+<body class="bg-taqueria-cream font-sans text-taqueria-dark min-h-screen">
 
   <!-- PANTALLA 1: LOGIN POR NIP -->
   <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl p-8 w-full max-w-sm border border-maleza-light/20 text-center">
-      <h1 class="text-2xl font-bold text-maleza-dark mb-1">POS Taquería</h1>
-      <p class="text-sm text-maleza-light mb-6">Ingresa tu NIP de acceso</p>
+    <div class="bg-white rounded-2xl shadow-xl p-8 w-full max-w-sm border border-taqueria-light/20 text-center">
+      <h1 class="text-2xl font-bold text-taqueria-dark mb-1">POS Taquería</h1>
+      <p class="text-sm text-taqueria-light mb-6">Ingresa tu NIP de acceso</p>
       
       <input type="password" id="pin-input" maxlength="4" readonly
-        class="w-full text-center text-3xl tracking-[0.75em] font-bold py-3 mb-4 bg-maleza-cream rounded-xl border border-maleza-light/30 focus:outline-none"
+        class="w-full text-center text-3xl tracking-[0.75em] font-bold py-3 mb-4 bg-taqueria-cream rounded-xl border border-taqueria-light/30 focus:outline-none"
         placeholder="••••">
       
-      <p id="sendOrder()" class="w-full py-3 bg-maleza hover:bg-maleza-dark text-white font-bold rounded-xl">
+      <p id="login-error" class="text-red-600 text-xs mb-3 hidden">NIP incorrecto. Intenta de nuevo.</p>
+
+      <div class="grid grid-cols-3 gap-3 mb-4">
+        <button type="button" onclick="addDigit('1')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">1</button>
+        <button type="button" onclick="addDigit('2')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">2</button>
+        <button type="button" onclick="addDigit('3')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">3</button>
+        <button type="button" onclick="addDigit('4')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">4</button>
+        <button type="button" onclick="addDigit('5')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">5</button>
+        <button type="button" onclick="addDigit('6')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">6</button>
+        <button type="button" onclick="addDigit('7')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">7</button>
+        <button type="button" onclick="addDigit('8')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">8</button>
+        <button type="button" onclick="addDigit('9')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">9</button>
+        <button type="button" onclick="clearPin()" class="py-4 bg-red-100 text-red-700 rounded-xl text-sm font-bold cursor-pointer">BORRAR</button>
+        <button type="button" onclick="addDigit('0')" class="py-4 bg-taqueria-cream hover:bg-taqueria-light/20 rounded-xl text-xl font-bold cursor-pointer">0</button>
+        <button type="button" onclick="submitPin()" class="py-4 bg-taqueria text-white rounded-xl text-sm font-bold cursor-pointer">ENTRAR</button>
+      </div>
+      <p class="text-[11px] text-gray-400">NIPs: Mesero (1111) | Caja (1234) | Dueño (0000)</p>
+    </div>
+  </div>
+
+  <!-- BARRA SUPERIOR (SESIÓN ACTIVA) -->
+  <header id="top-bar" class="hidden bg-taqueria-dark text-white px-4 py-3 flex justify-between items-center shadow">
+    <div>
+      <span class="font-bold text-lg">Taquería POS</span>
+      <span id="user-badge" class="ml-2 text-xs bg-taqueria-accent px-2 py-1 rounded-full"></span>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="db-status" class="text-xs px-2 py-1 rounded bg-amber-500/20 text-amber-300">Conectando a BD...</span>
+      <button type="button" onclick="logout()" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg cursor-pointer">Cerrar Sesión</button>
+    </div>
+  </header>
+
+  <!-- VISTA MESERO Y CAJA (CAPTURA + CORTE BLINDADO) -->
+  <main id="pos-screen" class="hidden max-w-5xl mx-auto p-4 grid md:grid-cols-3 gap-6">
+    <!-- Menú -->
+    <div class="md:col-span-2 space-y-4">
+      <div class="bg-white p-4 rounded-xl shadow-sm flex flex-wrap gap-3 items-center justify-between">
+        <label class="font-semibold text-sm">Destino del pedido:</label>
+        <select id="order-table" class="border rounded-lg px-3 py-2 bg-taqueria-cream font-medium text-sm">
+          <option value="Mesa 1">Mesa 1</option>
+          <option value="Mesa 2">Mesa 2</option>
+          <option value="Mesa 3">Mesa 3</option>
+          <option value="Mesa 4">Mesa 4</option>
+          <option value="Para Llevar">Para Llevar</option>
+        </select>
+      </div>
+
+      <div id="menu-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+
+      <!-- Listado de folios del día -->
+      <div class="bg-white p-4 rounded-xl shadow-sm">
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="font-bold text-sm">Órdenes del Turno (Vista Operativa)</h2>
+          <button type="button" id="btn-corte-caja" onclick="exportBlindCSV()" class="hidden bg-taqueria-accent text-white text-xs px-3 py-1.5 rounded-lg font-semibold cursor-pointer">
+            Descargar Corte Operativo (CSV)
+          </button>
+        </div>
+        <div id="blind-orders-list" class="space-y-2 text-sm max-h-60 overflow-y-auto"></div>
+      </div>
+    </div>
+
+    <!-- Carrito Actual -->
+    <div class="bg-white p-4 rounded-xl shadow-sm flex flex-col justify-between h-fit">
+      <div>
+        <h2 class="font-bold border-b pb-2 mb-3">Orden Actual</h2>
+        <div id="cart-items" class="space-y-2 text-sm min-h-[120px]">
+          <p class="text-gray-400 text-xs">Selecciona productos...</p>
+        </div>
+      </div>
+      <div class="border-t pt-3 mt-4">
+        <div class="flex justify-between font-bold text-lg mb-3">
+          <span>Total Orden:</span>
+          <span id="cart-total">$0</span>
+        </div>
+        <button type="button" onclick="sendOrder()" class="w-full py-3 bg-taqueria hover:bg-taqueria-dark text-white font-bold rounded-xl cursor-pointer">
           Enviar Orden a Cocina
         </button>
       </div>
@@ -45,37 +119,37 @@
   <!-- VISTA EJECUTIVA DUEÑO -->
   <main id="owner-screen" class="hidden max-w-5xl mx-auto p-4 space-y-6">
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-maleza">
+      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-taqueria">
         <p class="text-xs text-gray-500 uppercase">Venta Acumulada Hoy</p>
-        <p id="owner-total-sales" class="text-3xl font-bold text-maleza-dark mt-1">$0</p>
+        <p id="owner-total-sales" class="text-3xl font-bold text-taqueria-dark mt-1">$0</p>
       </div>
-      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-maleza-accent">
+      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-taqueria-accent">
         <p class="text-xs text-gray-500 uppercase">Órdenes Registradas</p>
-        <p id="owner-total-orders" class="text-3xl font-bold text-maleza-dark mt-1">0</p>
+        <p id="owner-total-orders" class="text-3xl font-bold text-taqueria-dark mt-1">0</p>
       </div>
-      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-maleza-light">
+      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-taqueria-light">
         <p class="text-xs text-gray-500 uppercase">Tacos Vendidos (Control Insumo)</p>
-        <p id="owner-total-items" class="text-3xl font-bold text-maleza-dark mt-1">0 pzas</p>
+        <p id="owner-total-items" class="text-3xl font-bold text-taqueria-dark mt-1">0 pzas</p>
       </div>
     </div>
 
     <div class="grid md:grid-cols-2 gap-6">
       <div class="bg-white p-5 rounded-xl shadow-sm">
-        <h2 class="font-bold mb-3">Flujo de Ventas por Hora (9:00 AM - 5:00 PM)</h2>
+        <h2 class="font-bold mb-3">Flujo de Ventas por Hora</h2>
         <div id="owner-hourly-list" class="space-y-2 text-sm"></div>
       </div>
 
       <div class="bg-white p-5 rounded-xl shadow-sm">
         <div class="flex justify-between items-center mb-3">
           <h2 class="font-bold">Auditoría de Tickets</h2>
-          <button onclick="clearDemoData()" class="text-xs text-red-600 underline">Reiniciar Pruebas</button>
+          <button type="button" onclick="clearDemoData()" class="text-xs text-red-600 underline cursor-pointer">Reiniciar Pruebas</button>
         </div>
         <div id="owner-tickets-list" class="space-y-2 text-sm max-h-72 overflow-y-auto"></div>
       </div>
     </div>
   </main>
 
-  <script src="menu.data.js?v=20261202a"></script>
+  <script src="menu.data.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import {
@@ -100,12 +174,38 @@
     const db = getFirestore(app);
     const COLECCION_ORDENES = "comandas_taqueria";
 
+    // Respaldo de usuarios y menú por si menu.data.js tarda o cambia de nombre
+    const DEFAULT_USERS = [
+      { id: 'u1', name: 'Mesero 1', pin: '1111', role: 'waiter' },
+      { id: 'u2', name: 'Caja Principal', pin: '1234', role: 'cashier' },
+      { id: 'u3', name: 'Dueño', pin: '0000', role: 'admin' }
+    ];
+
+    const DEFAULT_MENU = [
+      {
+        category: 'Tacos',
+        items: [
+          { id: 't1', name: 'Taco al Pastor', price: 25 },
+          { id: 't2', name: 'Taco de Suadero', price: 28 },
+          { id: 't3', name: 'Taco de Bistec', price: 30 },
+          { id: 't4', name: 'Gringa de Pastor', price: 65 }
+        ]
+      },
+      {
+        category: 'Bebidas',
+        items: [
+          { id: 'b1', name: 'Agua de Horchata 500ml', price: 30 },
+          { id: 'b2', name: 'Refresco 600ml', price: 28 }
+        ]
+      }
+    ];
+
     let currentPin = '';
     let currentUser = null;
     let cart = [];
     let orders = [];
 
-    // Sincronización robusta con Firestore
+    // Sincronización con Firestore
     try {
       const q = query(collection(db, COLECCION_ORDENES), orderBy("creadoAt", "desc"));
       onSnapshot(q, (snapshot) => {
@@ -114,7 +214,7 @@
         document.getElementById("db-status").className = "text-xs px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold";
         updateInterface();
       }, (err) => {
-        console.warn("Error en suscripción Firestore, usando respaldo local:", err.message);
+        console.warn("Error Firestore, usando respaldo local:", err.message);
         loadLocalOrders();
       });
     } catch (e) {
@@ -143,7 +243,6 @@
       }
     }
 
-    window.addDigits = function(d1, d2) { addDigit(d1); addDigit(d2); };
     window.addDigit = function(d) {
       if (currentPin.length < 4) {
         currentPin += d;
@@ -158,7 +257,11 @@
     };
 
     window.submitPin = function() {
-      const user = (window.menuData?.users || []).find(u => u.pin === currentPin);
+      const usersList = (window.menuData?.users && window.menuData.users.length > 0)
+        ? window.menuData.users
+        : DEFAULT_USERS;
+
+      const user = usersList.find(u => String(u.pin) === String(currentPin));
       if (!user) {
         document.getElementById('login-error').classList.remove('hidden');
         return;
@@ -186,17 +289,23 @@
       document.getElementById('top-bar').classList.add('hidden');
       document.getElementById('pos-screen').classList.add('hidden');
       document.getElementById('owner-screen').classList.add('hidden');
+      document.getElementById('btn-corte-caja').classList.add('hidden');
       document.getElementById('login-screen').classList.remove('hidden');
     };
 
     function renderMenu() {
       const grid = document.getElementById('menu-grid');
       grid.innerHTML = '';
-      (window.menuData?.categories || []).forEach(cat => {
-        cat.items.forEach(item => {
+      const categories = (window.menuData?.categories && window.menuData.categories.length > 0)
+        ? window.menuData.categories
+        : DEFAULT_MENU;
+
+      categories.forEach(cat => {
+        (cat.items || []).forEach(item => {
           const btn = document.createElement('button');
-          btn.className = 'bg-white p-4 rounded-xl shadow-sm hover:shadow border border-maleza-light/20 text-left transition';
-          btn.innerHTML = `<p class="font-bold text-maleza-dark">${item.name}</p><p class="text-maleza-accent font-semibold mt-1">$${item.price}</p>`;
+          btn.type = 'button';
+          btn.className = 'bg-white p-4 rounded-xl shadow-sm hover:shadow border border-taqueria-light/20 text-left transition cursor-pointer';
+          btn.innerHTML = `<p class="font-bold text-taqueria-dark">${item.name}</p><p class="text-taqueria-accent font-semibold mt-1">$${item.price}</p>`;
           btn.onclick = () => addToCart(item);
           grid.appendChild(btn);
         });
@@ -220,11 +329,11 @@
       let total = 0;
       container.innerHTML = cart.map((item, idx) => {
         total += item.price * item.qty;
-        return `<div class="flex justify-between items-center bg-maleza-cream/60 px-2 py-1.5 rounded">
+        return `<div class="flex justify-between items-center bg-taqueria-cream/60 px-2 py-1.5 rounded">
           <span>${item.qty}x ${item.name}</span>
           <div class="flex items-center gap-2">
             <span class="font-semibold">$${item.price * item.qty}</span>
-            <button onclick="removeFromCart(${idx})" class="text-red-600 font-bold px-1">×</button>
+            <button type="button" onclick="removeFromCart(${idx})" class="text-red-600 font-bold px-1 cursor-pointer">×</button>
           </div>
         </div>`;
       }).join('');
@@ -242,7 +351,7 @@
       const total = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
       
       const newOrder = {
-        folio: `TK-${String(orders.filter(o => !o.id?.startsWith('local_')).length + 1).padStart(3, '0')}`,
+        folio: `TK-${String(orders.length + 1).padStart(3, '0')}`,
         table: document.getElementById('order-table').value,
         mesero: currentUser.name,
         hora: `${String(now.getHours()).padStart(2, '0')}:00`,
@@ -255,12 +364,12 @@
 
       try {
         await addDoc(collection(db, COLECCION_ORDENES), newOrder);
-        alert(`Orden ${newOrder.folio} enviada a cocina exitosamente.`);
+        alert(`Orden ${newOrder.folio} enviada a cocina.`);
       } catch (e) {
-        console.warn("Error enviando a Firestore, guardando localmente: ", e.message);
+        console.warn("Guardando localmente:", e.message);
         orders.unshift({ id: 'local_' + Date.now(), ...newOrder });
         saveLocalOrders();
-        alert(`Orden guardada localmente por falta de conexión.`);
+        alert(`Orden guardada localmente.`);
       }
 
       cart = [];
@@ -276,8 +385,8 @@
       list.innerHTML = orders.map(o => `
         <div class="flex justify-between items-center border-b pb-2">
           <div>
-            <span class="font-bold">${o.folio}</span> · <span class="text-maleza-accent font-medium">${o.table || 'Llevar'}</span>
-            <p class="text-xs text-gray-500">Atendió: ${o.mesero} (${o.time})</p>
+            <span class="font-bold">${o.folio}</span> · <span class="text-taqueria-accent font-medium">${o.table || 'Llevar'}</span>
+            <p class="text-xs text-gray-500">Atendió: ${o.mesero} (${o.time || ''})</p>
           </div>
           <span class="text-xs bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-medium uppercase">${o.estado || 'registrada'}</span>
         </div>
@@ -313,7 +422,7 @@
       const hourlyList = document.getElementById('owner-hourly-list');
       const hours = Object.keys(byHour).sort();
       hourlyList.innerHTML = hours.length
-        ? hours.map(h => `<div class="flex justify-between border-b pb-1.5"><span>Corte de las <strong>${h}</strong></span><span class="font-bold text-maleza-dark">$${byHour[h]}</span></div>`).join('')
+        ? hours.map(h => `<div class="flex justify-between border-b pb-1.5"><span>Corte de las <strong>${h}</strong></span><span class="font-bold text-taqueria-dark">$${byHour[h]}</span></div>`).join('')
         : '<p class="text-gray-400 text-xs">Aún no hay ventas por hora.</p>';
 
       const ticketsList = document.getElementById('owner-tickets-list');
@@ -321,10 +430,10 @@
         ? orders.map(o => `
           <div class="flex justify-between items-center border-b pb-2">
             <div>
-              <span class="font-bold">${o.folio}</span> · ${o.table || 'Llevar'} <span class="text-xs text-gray-500">(${o.mesero} - ${o.time})</span>
+              <span class="font-bold">${o.folio}</span> · ${o.table || 'Llevar'} <span class="text-xs text-gray-500">(${o.mesero} - ${o.time || ''})</span>
               <p class="text-xs text-gray-600">${(o.items || []).map(i => `${i.cantidad}x ${i.nombre}`).join(', ')}</p>
             </div>
-            <span class="font-bold text-maleza-accent">$${o.total || 0}</span>
+            <span class="font-bold text-taqueria-accent">$${o.total || 0}</span>
           </div>`).join('')
         : '<p class="text-gray-400 text-xs">Sin tickets registrados.</p>';
     }
