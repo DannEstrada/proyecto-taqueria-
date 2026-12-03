@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KDS Cocina - Taquería POS</title>
+  <title>KDS Cocina - Proyecto Taquería</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="menu.data.js"></script>
   <style>
@@ -31,7 +31,7 @@
         class="mt-5 w-full text-center text-2xl tracking-[0.5em] bg-stone-950 border border-stone-700 rounded-xl py-3 text-white focus:outline-none focus:border-amber-500" />
       <p id="pinError" class="text-red-400 text-xs mt-2 hidden">PIN incorrecto. Intenta de nuevo.</p>
       
-      <button onclick="verificarPin()"
+      <button id="btnUnlock"
         class="mt-4 w-full bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold py-3 rounded-xl transition cursor-pointer">
         Entrar a Cocina
       </button>
@@ -46,7 +46,13 @@
         <span class="text-2xl">🔥</span>
         <div>
           <h1 class="font-bold text-lg leading-tight text-white">Monitor de Comandas (KDS)</h1>
-          <p class="text-xs text-stone-400" id="relojTurno">Turno activo • Sincronización Local</p>
+          <div class="flex items-center gap-2 text-xs text-stone-400">
+            <span id="statusSync" class="inline-flex items-center gap-1.5 text-amber-400">
+              <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Conectando a Firestore...
+            </span>
+            <span>•</span>
+            <span id="relojTurno">--:--</span>
+          </div>
         </div>
       </div>
 
@@ -65,19 +71,19 @@
 
       <!-- Acciones Operativas -->
       <div class="flex items-center gap-2">
-        <button onclick="simularComanda()"
+        <button id="btnSimular"
           class="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium border border-stone-700 transition cursor-pointer">
           + Comanda Prueba
         </button>
-        <button onclick="exportarCSV()"
+        <button id="btnExportar"
           class="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium border border-stone-700 transition cursor-pointer">
           Exportar CSV
         </button>
-        <button onclick="abrirCierreTurno()"
+        <button id="btnAbrirCierre"
           class="px-3 py-2 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 text-xs font-semibold transition cursor-pointer">
           Corte / Cierre
         </button>
-        <button onclick="bloquearPantalla()" title="Bloquear KDS"
+        <button id="btnBloquear" title="Bloquear KDS"
           class="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 transition cursor-pointer">
           🔒
         </button>
@@ -90,7 +96,7 @@
     <div id="emptyState" class="hidden text-center py-20 border-2 border-dashed border-stone-800 rounded-2xl mt-6">
       <p class="text-4xl mb-3">🌮</p>
       <h2 class="text-lg font-semibold text-stone-300">Sin comandas activas en cocina</h2>
-      <p class="text-sm text-stone-500 mt-1">Los pedidos nuevos de mesa o para llevar aparecerán aquí automáticamente.</p>
+      <p class="text-sm text-stone-500 mt-1">Los pedidos nuevos de mesa o para llevar aparecerán aquí en tiempo real.</p>
     </div>
 
     <div id="gridComandas" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -120,11 +126,11 @@
       </div>
 
       <div class="mt-5 flex gap-2 justify-end">
-        <button onclick="cerrarModalCierre()"
+        <button id="btnCancelarCierre"
           class="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-sm text-stone-200 cursor-pointer">
           Cancelar
         </button>
-        <button onclick="ejecutarCierreTurno()"
+        <button id="btnEjecutarCierre"
           class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-sm font-bold text-white cursor-pointer">
           Descargar CSV y Limpiar Turno
         </button>
@@ -132,12 +138,67 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      doc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      query,
+      orderBy
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // Configuración oficial de Proyecto Taquería
+    const firebaseConfig = {
+      apiKey: "AIzaSyCrWTdvVZPCWb4FqCv8N5NAdauXXVwbCUo",
+      authDomain: "proyecto-taqueria.firebaseapp.com",
+      projectId: "proyecto-taqueria",
+      storageBucket: "proyecto-taqueria.firebasestorage.app",
+      messagingSenderId: "327885558094",
+      appId: "1:327885558094:web:8527b25a4c23007f848e1f"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const COLECCION_ORDENES = "comandas_taqueria";
+
     // Hash SHA-256 para PIN "1234"
     const PIN_HASH_VALIDO = "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4";
     const STORAGE_KEY = "taqueria_kds_ordenes_v1";
 
     let ordenes = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    let firestoreActivo = false;
+
+    const statusSync = document.getElementById("statusSync");
+
+    // Suscripción en tiempo real a Firestore
+    try {
+      const q = query(collection(db, COLECCION_ORDENES), orderBy("creadoAt", "desc"));
+      onSnapshot(q, (snapshot) => {
+        firestoreActivo = true;
+        statusSync.className = "inline-flex items-center gap-1.5 text-emerald-400";
+        statusSync.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> En vivo (Firestore)`;
+
+        ordenes = snapshot.docs.map(d => ({
+          id: d.id,
+          ...d.data()
+        }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(ordenes));
+        renderComandas();
+      }, (error) => {
+        console.warn("Firestore en espera de reglas o colección:", error.message);
+        firestoreActivo = false;
+        statusSync.className = "inline-flex items-center gap-1.5 text-amber-400";
+        statusSync.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Modo Local (Activa Firestore en consola)`;
+        renderComandas();
+      });
+    } catch (err) {
+      console.error("Error inicializando listener:", err);
+    }
 
     async function sha256(texto) {
       const msgBuffer = new TextEncoder().encode(texto);
@@ -159,25 +220,13 @@
       }
     }
 
+    document.getElementById("btnUnlock").addEventListener("click", verificarPin);
     document.getElementById("pinInput").addEventListener("keypress", (e) => {
       if (e.key === "Enter") verificarPin();
     });
 
-    function bloquearPantalla() {
+    document.getElementById("btnBloquear").addEventListener("click", () => {
       document.getElementById("lockScreen").classList.remove("hidden");
-    }
-
-    function guardarEstado() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(ordenes));
-      renderComandas();
-    }
-
-    // Escucha cambios en tiempo real desde index.html si están en el mismo navegador
-    window.addEventListener("storage", (e) => {
-      if (e.key === STORAGE_KEY) {
-        ordenes = JSON.parse(e.newValue || "[]");
-        renderComandas();
-      }
     });
 
     function tiempoTranscurrido(timestamp) {
@@ -189,17 +238,34 @@
       return (Date.now() - timestamp) / 60000 >= 10;
     }
 
-    function avanzarEstado(id) {
+    window.avanzarEstado = async function(id) {
       const orden = ordenes.find(o => o.id === id);
       if (!orden) return;
-      if (orden.estado === "pendiente") orden.estado = "preparando";
-      else if (orden.estado === "preparando") orden.estado = "listo";
+
+      let nuevoEstado = orden.estado;
+      const cambios = {};
+
+      if (orden.estado === "pendiente") nuevoEstado = "preparando";
+      else if (orden.estado === "preparando") nuevoEstado = "listo";
       else if (orden.estado === "listo") {
-        orden.estado = "entregado";
-        orden.entregadoAt = Date.now();
+        nuevoEstado = "entregado";
+        cambios.entregadoAt = Date.now();
       }
-      guardarEstado();
-    }
+      cambios.estado = nuevoEstado;
+
+      if (firestoreActivo && !id.startsWith("local_")) {
+        try {
+          await updateDoc(doc(db, COLECCION_ORDENES, id), cambios);
+          return;
+        } catch (e) {
+          console.error("Error actualizando en Firestore:", e);
+        }
+      }
+
+      Object.assign(orden, cambios);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(ordenes));
+      renderComandas();
+    };
 
     function renderComandas() {
       const grid = document.getElementById("gridComandas");
@@ -223,19 +289,19 @@
           pendiente: "bg-amber-500/20 text-amber-300 border-amber-500/40",
           preparando: "bg-sky-500/20 text-sky-300 border-sky-500/40",
           listo: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-        }[orden.estado];
+        }[orden.estado] || "bg-stone-800 text-stone-300";
 
         const textoBoton = {
           pendiente: "Pasar a Plancha / Trompo",
           preparando: "Marcar Orden Lista",
           listo: "Entregar al Mesero"
-        }[orden.estado];
+        }[orden.estado] || "Avanzar";
 
         const colorBoton = {
           pendiente: "bg-amber-500 hover:bg-amber-400 text-stone-950",
           preparando: "bg-sky-500 hover:bg-sky-400 text-stone-950",
           listo: "bg-emerald-500 hover:bg-emerald-400 text-stone-950"
-        }[orden.estado];
+        }[orden.estado] || "bg-stone-700 text-white";
 
         return `
           <article class="bg-stone-900 border-2 ${demora ? "border-red-500 alerta-demora" : "border-stone-800"} rounded-2xl p-4 flex flex-col justify-between shadow-lg">
@@ -257,7 +323,7 @@
               </div>
 
               <ul class="my-3 space-y-2.5 divide-y divide-stone-800/70">
-                ${orden.items.map(item => `
+                ${(orden.items || []).map(item => `
                   <li class="pt-2 first:pt-0">
                     <div class="flex justify-between text-sm font-semibold text-stone-100">
                       <span><strong class="text-amber-400">${item.cantidad}x</strong> ${item.nombre}</span>
@@ -284,7 +350,7 @@
       }).join("");
     }
 
-    function simularComanda() {
+    async function simularComanda() {
       const ejemplos = [
         {
           mesa: "Mesa 4",
@@ -308,21 +374,27 @@
       ];
       const muestra = ejemplos[Math.floor(Math.random() * ejemplos.length)];
       const nueva = {
-        id: "ord_" + Date.now(),
         folio: String(Math.floor(100 + Math.random() * 900)),
         estado: "pendiente",
         creadoAt: Date.now(),
         ...muestra
       };
-      ordenes.unshift(nueva);
-      guardarEstado();
+
+      try {
+        await addDoc(collection(db, COLECCION_ORDENES), nueva);
+      } catch (e) {
+        console.warn("Guardando localmente porque Firestore aún no tiene reglas activas:", e.message);
+        ordenes.unshift({ id: "local_" + Date.now(), ...nueva });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(ordenes));
+        renderComandas();
+      }
     }
 
     function exportarCSV() {
       if (ordenes.length === 0) return alert("No hay órdenes registradas para exportar.");
       const filas = [["Folio", "Mesa", "Mesero", "Estado", "Productos", "Total", "Hora"]];
       ordenes.forEach(o => {
-        const desc = o.items.map(i => `${i.cantidad}x ${i.nombre}`).join(" | ");
+        const desc = (o.items || []).map(i => `${i.cantidad}x ${i.nombre}`).join(" | ");
         const hora = new Date(o.creadoAt).toLocaleTimeString("es-MX");
         filas.push([o.folio, o.mesa || "Llevar", o.mesero || "-", o.estado, `"${desc}"`, o.total || 0, hora]);
       });
@@ -352,20 +424,36 @@
       document.getElementById("modalCierre").classList.remove("flex");
     }
 
-    function ejecutarCierreTurno() {
+    async function ejecutarCierreTurno() {
       exportarCSV();
+      if (firestoreActivo) {
+        for (const o of ordenes) {
+          if (!o.id.startsWith("local_")) {
+            await deleteDoc(doc(db, COLECCION_ORDENES, o.id));
+          }
+        }
+      }
       ordenes = [];
-      guardarEstado();
+      localStorage.setItem(STORAGE_KEY, "[]");
+      renderComandas();
       cerrarModalCierre();
     }
 
+    document.getElementById("btnSimular").addEventListener("click", simularComanda);
+    document.getElementById("btnExportar").addEventListener("click", exportarCSV);
+    document.getElementById("btnAbrirCierre").addEventListener("click", abrirCierreTurno);
+    document.getElementById("btnCancelarCierre").addEventListener("click", cerrarModalCierre);
+    document.getElementById("btnEjecutarCierre").addEventListener("click", ejecutarCierreTurno);
+
     setInterval(() => {
       document.getElementById("relojTurno").textContent =
-        `Turno activo • ${new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}`;
+        new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
       if (!document.getElementById("lockScreen").classList.contains("hidden")) return;
       renderComandas();
     }, 15000);
 
+    document.getElementById("relojTurno").textContent =
+      new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
     renderComandas();
   </script>
 </body>
