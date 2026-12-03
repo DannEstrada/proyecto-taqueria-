@@ -42,7 +42,7 @@
         <button onclick="addDigit('2')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">2</button>
         <button onclick="addDigit('3')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">3</button>
         <button onclick="addDigit('4')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">4</button>
-        <button onclick="addDigit('5')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">5</button>
+        <button onclick="addDigits('5', '5')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">5</button>
         <button onclick="addDigit('6')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">6</button>
         <button onclick="addDigit('7')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">7</button>
         <button onclick="addDigit('8')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">8</button>
@@ -61,7 +61,10 @@
       <span class="font-bold text-lg">Taquería POS</span>
       <span id="user-badge" class="ml-2 text-xs bg-maleza-accent px-2 py-1 rounded-full"></span>
     </div>
-    <button onclick="logout()" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg">Cerrar Sesión</button>
+    <div class="flex items-center gap-3">
+      <span id="db-status" class="text-xs px-2 py-1 rounded bg-amber-500/20 text-amber-300">Conectando a BD...</span>
+      <button onclick="logout()" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg">Cerrar Sesión</button>
+    </div>
   </header>
 
   <!-- VISTA MESERO Y CAJA (CAPTURA + CORTE BLINDADO) -->
@@ -81,7 +84,7 @@
 
       <div id="menu-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
 
-      <!-- Listado de folios del día (SIN MONTOS VISIBLES PARA CAJA/MESERO) -->
+      <!-- Listado de folios del día -->
       <div class="bg-white p-4 rounded-xl shadow-sm">
         <div class="flex justify-between items-center mb-3">
           <h2 class="font-bold text-sm">Órdenes del Turno (Vista Operativa)</h2>
@@ -107,13 +110,13 @@
           <span id="cart-total">$0</span>
         </div>
         <button onclick="sendOrder()" class="w-full py-3 bg-maleza hover:bg-maleza-dark text-white font-bold rounded-xl">
-          Enviar Orden
+          Enviar Orden a Cocina
         </button>
       </div>
     </div>
   </main>
 
-  <!-- VISTA EJECUTIVA DUEÑO (CON MONTOS EN VIVO Y DESGLOSE POR HORA) -->
+  <!-- VISTA EJECUTIVA DUEÑO -->
   <main id="owner-screen" class="hidden max-w-5xl mx-auto p-4 space-y-6">
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-maleza">
@@ -131,13 +134,11 @@
     </div>
 
     <div class="grid md:grid-cols-2 gap-6">
-      <!-- Desglose por hora -->
       <div class="bg-white p-5 rounded-xl shadow-sm">
         <h2 class="font-bold mb-3">Flujo de Ventas por Hora (9:00 AM - 5:00 PM)</h2>
         <div id="owner-hourly-list" class="space-y-2 text-sm"></div>
       </div>
 
-      <!-- Detalle completo de tickets con montos -->
       <div class="bg-white p-5 rounded-xl shadow-sm">
         <div class="flex justify-between items-center mb-3">
           <h2 class="font-bold">Auditoría de Tickets</h2>
@@ -149,34 +150,87 @@
   </main>
 
   <script src="menu.data.js?v=20261202a"></script>
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      onSnapshot,
+      query,
+      orderBy
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCrWTdvVZPCWb4FqCv8N5NAdauXXVwbCUo",
+      authDomain: "proyecto-taqueria.firebaseapp.com",
+      projectId: "proyecto-taqueria",
+      storageBucket: "proyecto-taqueria.firebasestorage.app",
+      messagingSenderId: "327885558094",
+      appId: "1:327885558094:web:8527b25a4c23007f848e1f"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const COLECCION_ORDENES = "comandas_taqueria";
+
     let currentPin = '';
     let currentUser = null;
     let cart = [];
+    let orders = [];
 
-    function getOrders() {
-      return JSON.parse(localStorage.getItem('taqueria_orders') || '[]');
+    // Sincronización con Firestore
+    try {
+      const q = query(collection(db, COLECCION_ORDENES), orderBy("creadoAt", "desc"));
+      onSnapshot(q, (snapshot) => {
+        orders = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        document.getElementById("db-status").textContent = "BD En Vivo";
+        document.getElementById("db-status").className = "text-xs px-2 py-1 rounded bg-emerald-500/20 text-emerald-300";
+        updateInterface();
+      }, (err) => {
+        console.warn("Modo offline o esperando reglas:", err.message);
+        loadLocalOrders();
+      });
+    } catch (e) {
+      loadLocalOrders();
     }
 
-    function saveOrders(orders) {
+    function loadLocalOrders() {
+      orders = JSON.parse(localStorage.getItem('taqueria_orders') || '[]');
+      document.getElementById("db-status").textContent = "BD Local";
+      document.getElementById("db-status").className = "text-xs px-2 py-1 rounded bg-amber-500/20 text-amber-300";
+      updateInterface();
+    }
+
+    function saveLocalOrders() {
       localStorage.setItem('taqueria_orders', JSON.stringify(orders));
+      updateInterface();
     }
 
-    // Teclado NIP
-    function addDigit(d) {
+    function updateInterface() {
+      if (!currentUser) return;
+      if (currentUser.role === 'admin') renderOwnerDashboard();
+      else {
+        renderMenu();
+        renderCart();
+        renderBlindOrders();
+      }
+    }
+
+    window.addDigit = function(d) {
       if (currentPin.length < 4) {
         currentPin += d;
         document.getElementById('pin-input').value = currentPin;
       }
-    }
+    };
 
-    function clearPin() {
+    window.clearPin = function() {
       currentPin = '';
       document.getElementById('pin-input').value = '';
       document.getElementById('login-error').classList.add('hidden');
-    }
+    };
 
-    function submitPin() {
+    window.submitPin = function() {
       const user = (window.menuData?.users || []).find(u => u.pin === currentPin);
       if (!user) {
         document.getElementById('login-error').classList.remove('hidden');
@@ -184,36 +238,29 @@
       }
       currentUser = user;
       clearPin();
-      renderApp();
-    }
-
-    function logout() {
-      currentUser = null;
-      cart = [];
-      document.getElementById('login-screen').classList.remove('hidden');
-      document.getElementById('top-bar').classList.add('hidden');
-      document.getElementById('pos-screen').classList.add('hidden');
-      document.getElementById('owner-screen').classList.add('hidden');
-    }
-
-    function renderApp() {
       document.getElementById('login-screen').classList.add('hidden');
       document.getElementById('top-bar').classList.remove('hidden');
       document.getElementById('user-badge').textContent = `${currentUser.name} (${currentUser.role.toUpperCase()})`;
 
       if (currentUser.role === 'admin') {
         document.getElementById('owner-screen').classList.remove('hidden');
-        renderOwnerDashboard();
       } else {
         document.getElementById('pos-screen').classList.remove('hidden');
-        const btnCorte = document.getElementById('btn-corte-caja');
-        if (currentUser.role === 'cashier') btnCorte.classList.remove('hidden');
-        else btnCorte.classList.add('hidden');
-        renderMenu();
-        renderCart();
-        renderBlindOrders();
+        if (currentUser.role === 'cashier') {
+          document.getElementById('btn-corte-caja').classList.remove('hidden');
+        }
       }
-    }
+      updateInterface();
+    };
+
+    window.logout = function() {
+      currentUser = null;
+      cart = [];
+      document.getElementById('top-bar').classList.add('hidden');
+      document.getElementById('pos-screen').classList.add('hidden');
+      document.getElementById('owner-screen').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+    };
 
     function renderMenu() {
       const grid = document.getElementById('menu-grid');
@@ -229,12 +276,12 @@
       });
     }
 
-    function addToCart(item) {
+    window.addToCart = function(item) {
       const existing = cart.find(c => c.id === item.id);
       if (existing) existing.qty += 1;
       else cart.push({ ...item, qty: 1 });
       renderCart();
-    }
+    };
 
     function renderCart() {
       const container = document.getElementById('cart-items');
@@ -257,105 +304,109 @@
       document.getElementById('cart-total').textContent = `$${total}`;
     }
 
-    function removeFromCart(idx) {
+    window.removeFromCart = function(idx) {
       cart.splice(idx, 1);
       renderCart();
-    }
+    };
 
-    function sendOrder() {
+    window.sendOrder = async function() {
       if (cart.length === 0) return;
-      const orders = getOrders();
       const now = new Date();
       const total = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
+      
       const newOrder = {
-        folio: `TK-${String(orders.length + 1).padStart(3, '0')}`,
+        folio: `TK-${String(orders.filter(o => !o.id?.startsWith('local_')).length + 1).padStart(3, '0')}`,
         table: document.getElementById('order-table').value,
-        user: currentUser.name,
-        hour: `${String(now.getHours()).padStart(2, '0')}:00`,
+        mesero: currentUser.name,
+        hora: `${String(now.getHours()).padStart(2, '0')}:00`,
         time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        items: [...cart],
+        items: cart.map(i => ({ cantidad: i.qty, nombre: i.name })),
         total: total,
-        status: 'Registrada'
+        estado: 'pendiente',
+        creadoAt: Date.now()
       };
-      orders.unshift(newOrder);
-      saveOrders(orders);
+
+      try {
+        await addDoc(collection(db, COLECCION_ORDENES), newOrder);
+        alert(`Orden ${newOrder.folio} enviada a cocina exitosamente.`);
+      } catch (e) {
+        console.warn("Guardando localmente: ", e.message);
+        orders.unshift({ id: 'local_' + Date.now(), ...newOrder });
+        saveLocalOrders();
+        alert(`Orden guardada localmente.`);
+      }
+
       cart = [];
       renderCart();
-      renderBlindOrders();
-      alert(`Orden ${newOrder.folio} enviada correctamente.`);
-    }
+    };
 
-    // Vista operativa SIN montos acumulados
     function renderBlindOrders() {
-      const orders = getOrders();
       const list = document.getElementById('blind-orders-list');
       if (orders.length === 0) {
-        list.innerHTML = '<p class="text-gray-400 text-xs">Sin órdenes registradas aún.</p>';
+        list.innerHTML = '<p class="text-gray-400 text-xs">Sin órdenes registradas.</p>';
         return;
       }
       list.innerHTML = orders.map(o => `
         <div class="flex justify-between items-center border-b pb-2">
           <div>
-            <span class="font-bold">${o.folio}</span> · <span class="text-maleza-accent font-medium">${o.table}</span>
-            <p class="text-xs text-gray-500">Atendió: ${o.user} (${o.time})</p>
+            <span class="font-bold">${o.folio}</span> · <span class="text-maleza-accent font-medium">${o.table || 'Llevar'}</span>
+            <p class="text-xs text-gray-500">Atendió: ${o.mesero} (${o.time})</p>
           </div>
-          <span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full font-medium">${o.status}</span>
+          <span class="text-xs bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-medium uppercase">${o.estado || 'registrada'}</span>
         </div>
       `).join('');
     }
 
-    function exportBlindCSV() {
-      const orders = getOrders();
+    window.exportBlindCSV = function() {
       let csv = 'Folio,Hora,Destino,Usuario,Estatus\n';
       orders.forEach(o => {
-        csv += `${o.folio},${o.time},${o.table},${o.user},${o.status}\n`;
+        csv += `${o.folio},${o.time || '-'},${o.table || 'Llevar'},${o.mesero || '-'},${o.estado || 'activa'}\n`;
       });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
       link.download = `corte_operativo_${new Date().toISOString().slice(0,10)}.csv`;
       link.click();
-    }
+    };
 
-    // Vista Dueño CON montos y horas
     function renderOwnerDashboard() {
-      const orders = getOrders();
-      const totalSales = orders.reduce((s, o) => s + o.total, 0);
-      const totalPieces = orders.reduce((s, o) => s + o.items.reduce((acc, i) => acc + i.qty, 0), 0);
+      const totalSales = orders.reduce((s, o) => s + (o.total || 0), 0);
+      const totalPieces = orders.reduce((s, o) => s + (o.items?.reduce((acc, i) => acc + i.cantidad, 0) || 0), 0);
 
       document.getElementById('owner-total-sales').textContent = `$${totalSales.toLocaleString()}`;
       document.getElementById('owner-total-orders').textContent = orders.length;
       document.getElementById('owner-total-items').textContent = `${totalPieces} pzas`;
 
-      // Agrupar por hora
       const byHour = {};
       orders.forEach(o => {
-        byHour[o.hour] = (byHour[o.hour] || 0) + o.total;
+        const h = o.hora || "09:00";
+        byHour[h] = (byHour[h] || 0) + (o.total || 0);
       });
+      
       const hourlyList = document.getElementById('owner-hourly-list');
       const hours = Object.keys(byHour).sort();
       hourlyList.innerHTML = hours.length
         ? hours.map(h => `<div class="flex justify-between border-b pb-1.5"><span>Corte de las <strong>${h}</strong></span><span class="font-bold text-maleza-dark">$${byHour[h]}</span></div>`).join('')
         : '<p class="text-gray-400 text-xs">Aún no hay ventas por hora.</p>';
 
-      // Lista de tickets con detalle
       const ticketsList = document.getElementById('owner-tickets-list');
       ticketsList.innerHTML = orders.length
         ? orders.map(o => `
           <div class="flex justify-between items-center border-b pb-2">
             <div>
-              <span class="font-bold">${o.folio}</span> · ${o.table} <span class="text-xs text-gray-500">(${o.user} - ${o.time})</span>
-              <p class="text-xs text-gray-600">${o.items.map(i => `${i.qty}x ${i.name}`).join(', ')}</p>
+              <span class="font-bold">${o.folio}</span> · ${o.table || 'Llevar'} <span class="text-xs text-gray-500">(${o.mesero} - ${o.time})</span>
+              <p class="text-xs text-gray-600">${(o.items || []).map(i => `${i.cantidad}x ${i.nombre}`).join(', ')}</p>
             </div>
-            <span class="font-bold text-maleza-accent">$${o.total}</span>
+            <span class="font-bold text-maleza-accent">$${o.total || 0}</span>
           </div>`).join('')
         : '<p class="text-gray-400 text-xs">Sin tickets registrados.</p>';
     }
 
-    function clearDemoData() {
+    window.clearDemoData = function() {
       localStorage.removeItem('taqueria_orders');
-      renderOwnerDashboard();
-    }
+      orders = [];
+      updateInterface();
+    };
   </script>
 </body>
 </html>
