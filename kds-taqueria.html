@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KDS Cocina - Taquería POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="menu.data.js"></script>
+  <style>
+    @keyframes pulseBorder {
+      0%, 100% { border-color: rgba(239, 68, 68, 0.9); }
+      50% { border-color: rgba(239, 68, 68, 0.25); }
+    }
+    .alerta-demora {
+      animation: pulseBorder 1.8s infinite;
+    }
+  </style>
+</head>
+<body class="bg-stone-950 text-stone-100 min-h-screen font-sans selection:bg-amber-500 selection:text-stone-950">
+
+  <!-- Pantalla de Bloqueo por PIN -->
+  <div id="lockScreen" class="fixed inset-0 z-50 bg-stone-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-stone-900 border border-stone-800 rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
+      <div class="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto mb-3 text-xl font-bold">
+        🌮
+      </div>
+      <h1 class="text-xl font-bold text-white">KDS Cocina — Taquería</h1>
+      <p class="text-stone-400 text-sm mt-1">Ingresa el PIN operativo para desbloquear</p>
+      
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••"
+        class="mt-5 w-full text-center text-2xl tracking-[0.5em] bg-stone-950 border border-stone-700 rounded-xl py-3 text-white focus:outline-none focus:border-amber-500" />
+      <p id="pinError" class="text-red-400 text-xs mt-2 hidden">PIN incorrecto. Intenta de nuevo.</p>
+      
+      <button onclick="verificarPin()"
+        class="mt-4 w-full bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold py-3 rounded-xl transition cursor-pointer">
+        Entrar a Cocina
+      </button>
+      <p class="text-[11px] text-stone-500 mt-4">PIN predeterminado de prueba: 1234</p>
+    </div>
+  </div>
+
+  <!-- Barra Superior -->
+  <header class="sticky top-0 z-30 bg-stone-900/95 border-b border-stone-800 px-4 py-3 backdrop-blur">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl">🔥</span>
+        <div>
+          <h1 class="font-bold text-lg leading-tight text-white">Monitor de Comandas (KDS)</h1>
+          <p class="text-xs text-stone-400" id="relojTurno">Turno activo • Sincronización Local</p>
+        </div>
+      </div>
+
+      <!-- Métricas Rápidas -->
+      <div class="flex items-center gap-2 text-xs font-semibold">
+        <span class="px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30">
+          Pendientes: <strong id="countPendientes">0</strong>
+        </span>
+        <span class="px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-400 border border-sky-500/30">
+          En Plancha: <strong id="countPreparando">0</strong>
+        </span>
+        <span class="px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+          Listos: <strong id="countListos">0</strong>
+        </span>
+      </div>
+
+      <!-- Acciones Operativas -->
+      <div class="flex items-center gap-2">
+        <button onclick="simularComanda()"
+          class="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium border border-stone-700 transition cursor-pointer">
+          + Comanda Prueba
+        </button>
+        <button onclick="exportarCSV()"
+          class="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium border border-stone-700 transition cursor-pointer">
+          Exportar CSV
+        </button>
+        <button onclick="abrirCierreTurno()"
+          class="px-3 py-2 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 text-xs font-semibold transition cursor-pointer">
+          Corte / Cierre
+        </button>
+        <button onclick="bloquearPantalla()" title="Bloquear KDS"
+          class="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 transition cursor-pointer">
+          🔒
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Tablero Principal de Comandas -->
+  <main class="max-w-7xl mx-auto p-4">
+    <div id="emptyState" class="hidden text-center py-20 border-2 border-dashed border-stone-800 rounded-2xl mt-6">
+      <p class="text-4xl mb-3">🌮</p>
+      <h2 class="text-lg font-semibold text-stone-300">Sin comandas activas en cocina</h2>
+      <p class="text-sm text-stone-500 mt-1">Los pedidos nuevos de mesa o para llevar aparecerán aquí automáticamente.</p>
+    </div>
+
+    <div id="gridComandas" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      <!-- Tarjetas generadas dinámicamente -->
+    </div>
+  </main>
+
+  <!-- Modal Cierre de Turno -->
+  <div id="modalCierre" class="fixed inset-0 z-40 bg-black/80 hidden items-center justify-center p-4">
+    <div class="bg-stone-900 border border-stone-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <h3 class="text-lg font-bold text-white">Cierre de Turno — Cocina</h3>
+      <p class="text-xs text-stone-400 mt-1">Resumen de órdenes despachadas en la sesión actual.</p>
+      
+      <div class="mt-4 bg-stone-950 rounded-xl p-4 border border-stone-800 space-y-2 text-sm">
+        <div class="flex justify-between">
+          <span class="text-stone-400">Órdenes entregadas:</span>
+          <span class="font-bold text-white" id="resumenEntregadas">0</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-stone-400">Órdenes activas sin cerrar:</span>
+          <span class="font-bold text-amber-400" id="resumenActivas">0</span>
+        </div>
+        <div class="flex justify-between border-t border-stone-800 pt-2">
+          <span class="text-stone-400">Venta acumulada entregada:</span>
+          <span class="font-bold text-emerald-400" id="resumenTotal">$0.00</span>
+        </div>
+      </div>
+
+      <div class="mt-5 flex gap-2 justify-end">
+        <button onclick="cerrarModalCierre()"
+          class="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-sm text-stone-200 cursor-pointer">
+          Cancelar
+        </button>
+        <button onclick="ejecutarCierreTurno()"
+          class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-sm font-bold text-white cursor-pointer">
+          Descargar CSV y Limpiar Turno
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Hash SHA-256 para PIN "1234"
+    const PIN_HASH_VALIDO = "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4";
+    const STORAGE_KEY = "taqueria_kds_ordenes_v1";
+
+    let ordenes = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+    async function sha256(texto) {
+      const msgBuffer = new TextEncoder().encode(texto);
+      const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function verificarPin() {
+      const input = document.getElementById("pinInput").value.trim();
+      const hash = await sha256(input);
+      if (hash === PIN_HASH_VALIDO) {
+        document.getElementById("lockScreen").classList.add("hidden");
+        document.getElementById("pinError").classList.add("hidden");
+        document.getElementById("pinInput").value = "";
+        renderComandas();
+      } else {
+        document.getElementById("pinError").classList.remove("hidden");
+      }
+    }
+
+    document.getElementById("pinInput").addEventListener("keypress", (e) => {
+      if (e.key === "Enter") verificarPin();
+    });
+
+    function bloquearPantalla() {
+      document.getElementById("lockScreen").classList.remove("hidden");
+    }
+
+    function guardarEstado() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(ordenes));
+      renderComandas();
+    }
+
+    // Escucha cambios en tiempo real desde index.html si están en el mismo navegador
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORAGE_KEY) {
+        ordenes = JSON.parse(e.newValue || "[]");
+        renderComandas();
+      }
+    });
+
+    function tiempoTranscurrido(timestamp) {
+      const mins = Math.floor((Date.now() - timestamp) / 60000);
+      return mins < 1 ? "Ahora" : `${mins} min`;
+    }
+
+    function esDemorada(timestamp) {
+      return (Date.now() - timestamp) / 60000 >= 10;
+    }
+
+    function avanzarEstado(id) {
+      const orden = ordenes.find(o => o.id === id);
+      if (!orden) return;
+      if (orden.estado === "pendiente") orden.estado = "preparando";
+      else if (orden.estado === "preparando") orden.estado = "listo";
+      else if (orden.estado === "listo") {
+        orden.estado = "entregado";
+        orden.entregadoAt = Date.now();
+      }
+      guardarEstado();
+    }
+
+    function renderComandas() {
+      const grid = document.getElementById("gridComandas");
+      const empty = document.getElementById("emptyState");
+      const activas = ordenes.filter(o => o.estado !== "entregado");
+
+      document.getElementById("countPendientes").textContent = activas.filter(o => o.estado === "pendiente").length;
+      document.getElementById("countPreparando").textContent = activas.filter(o => o.estado === "preparando").length;
+      document.getElementById("countListos").textContent = activas.filter(o => o.estado === "listo").length;
+
+      if (activas.length === 0) {
+        grid.innerHTML = "";
+        empty.classList.remove("hidden");
+        return;
+      }
+
+      empty.classList.add("hidden");
+      grid.innerHTML = activas.map(orden => {
+        const demora = esDemorada(orden.creadoAt) && orden.estado !== "listo";
+        const badgeEstilo = {
+          pendiente: "bg-amber-500/20 text-amber-300 border-amber-500/40",
+          preparando: "bg-sky-500/20 text-sky-300 border-sky-500/40",
+          listo: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+        }[orden.estado];
+
+        const textoBoton = {
+          pendiente: "Pasar a Plancha / Trompo",
+          preparando: "Marcar Orden Lista",
+          listo: "Entregar al Mesero"
+        }[orden.estado];
+
+        const colorBoton = {
+          pendiente: "bg-amber-500 hover:bg-amber-400 text-stone-950",
+          preparando: "bg-sky-500 hover:bg-sky-400 text-stone-950",
+          listo: "bg-emerald-500 hover:bg-emerald-400 text-stone-950"
+        }[orden.estado];
+
+        return `
+          <article class="bg-stone-900 border-2 ${demora ? "border-red-500 alerta-demora" : "border-stone-800"} rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+            <div>
+              <div class="flex items-start justify-between gap-2 border-b border-stone-800 pb-3">
+                <div>
+                  <span class="text-xs font-bold uppercase tracking-wider text-stone-400">${orden.mesa || "Para Llevar"}</span>
+                  <h2 class="text-lg font-extrabold text-white">#${orden.folio}</h2>
+                  ${orden.mesero ? `<p class="text-[11px] text-stone-400">Mesero: ${orden.mesero}</p>` : ""}
+                </div>
+                <div class="text-right">
+                  <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border uppercase ${badgeEstilo}">
+                    ${orden.estado}
+                  </span>
+                  <p class="text-xs mt-1 font-mono ${demora ? "text-red-400 font-bold" : "text-stone-400"}">
+                    ⏱ ${tiempoTranscurrido(orden.creadoAt)}
+                  </p>
+                </div>
+              </div>
+
+              <ul class="my-3 space-y-2.5 divide-y divide-stone-800/70">
+                ${orden.items.map(item => `
+                  <li class="pt-2 first:pt-0">
+                    <div class="flex justify-between text-sm font-semibold text-stone-100">
+                      <span><strong class="text-amber-400">${item.cantidad}x</strong> ${item.nombre}</span>
+                    </div>
+                    ${item.modificadores && item.modificadores.length ? `
+                      <p class="text-xs text-amber-300/90 mt-0.5 pl-5">• ${item.modificadores.join(", ")}</p>
+                    ` : ""}
+                    ${item.nota ? `
+                      <p class="text-xs bg-red-950/60 text-red-300 border border-red-800/50 rounded px-2 py-0.5 mt-1">
+                        Nota: ${item.nota}
+                      </p>
+                    ` : ""}
+                  </li>
+                `).join("")}
+              </ul>
+            </div>
+
+            <button onclick="avanzarEstado('${orden.id}')"
+              class="mt-3 w-full py-2.5 px-3 rounded-xl font-bold text-sm transition cursor-pointer ${colorBoton}">
+              ${textoBoton}
+            </button>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function simularComanda() {
+      const ejemplos = [
+        {
+          mesa: "Mesa 4",
+          mesero: "Carlos",
+          items: [
+            { cantidad: 4, nombre: "Taco al Pastor", modificadores: ["Con piña", "Con todo"], nota: "Salsa verde aparte" },
+            { cantidad: 2, nombre: "Gringa de Pastor", modificadores: ["Tortilla harina"], nota: "" },
+            { cantidad: 1, nombre: "Agua de Horchata 1L", modificadores: [], nota: "" }
+          ],
+          total: 235
+        },
+        {
+          mesa: "Mesa 2",
+          mesero: "Ana",
+          items: [
+            { cantidad: 3, nombre: "Taco de Suadero", modificadores: ["Sin cebolla", "Bien dorado"], nota: "" },
+            { cantidad: 2, nombre: "Volcán de Bistec", modificadores: ["Extra queso"], nota: "" }
+          ],
+          total: 180
+        }
+      ];
+      const muestra = ejemplos[Math.floor(Math.random() * ejemplos.length)];
+      const nueva = {
+        id: "ord_" + Date.now(),
+        folio: String(Math.floor(100 + Math.random() * 900)),
+        estado: "pendiente",
+        creadoAt: Date.now(),
+        ...muestra
+      };
+      ordenes.unshift(nueva);
+      guardarEstado();
+    }
+
+    function exportarCSV() {
+      if (ordenes.length === 0) return alert("No hay órdenes registradas para exportar.");
+      const filas = [["Folio", "Mesa", "Mesero", "Estado", "Productos", "Total", "Hora"]];
+      ordenes.forEach(o => {
+        const desc = o.items.map(i => `${i.cantidad}x ${i.nombre}`).join(" | ");
+        const hora = new Date(o.creadoAt).toLocaleTimeString("es-MX");
+        filas.push([o.folio, o.mesa || "Llevar", o.mesero || "-", o.estado, `"${desc}"`, o.total || 0, hora]);
+      });
+      const csv = filas.map(f => f.join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `corte-kds-taqueria-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    }
+
+    function abrirCierreTurno() {
+      const entregadas = ordenes.filter(o => o.estado === "entregado");
+      const activas = ordenes.filter(o => o.estado !== "entregado");
+      const total = entregadas.reduce((acc, o) => acc + (Number(o.total) || 0), 0);
+
+      document.getElementById("resumenEntregadas").textContent = entregadas.length;
+      document.getElementById("resumenActivas").textContent = activas.length;
+      document.getElementById("resumenTotal").textContent = `$${total.toFixed(2)}`;
+      document.getElementById("modalCierre").classList.remove("hidden");
+      document.getElementById("modalCierre").classList.add("flex");
+    }
+
+    function cerrarModalCierre() {
+      document.getElementById("modalCierre").classList.add("hidden");
+      document.getElementById("modalCierre").classList.remove("flex");
+    }
+
+    function ejecutarCierreTurno() {
+      exportarCSV();
+      ordenes = [];
+      guardarEstado();
+      cerrarModalCierre();
+    }
+
+    setInterval(() => {
+      document.getElementById("relojTurno").textContent =
+        `Turno activo • ${new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}`;
+      if (!document.getElementById("lockScreen").classList.contains("hidden")) return;
+      renderComandas();
+    }, 15000);
+
+    renderComandas();
+  </script>
+</body>
+</html>
