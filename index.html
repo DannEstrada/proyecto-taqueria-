@@ -35,81 +35,7 @@
         class="w-full text-center text-3xl tracking-[0.75em] font-bold py-3 mb-4 bg-maleza-cream rounded-xl border border-maleza-light/30 focus:outline-none"
         placeholder="••••">
       
-      <p id="login-error" class="text-red-600 text-xs mb-3 hidden">NIP incorrecto. Intenta de nuevo.</p>
-
-      <div class="grid grid-cols-3 gap-3 mb-4">
-        <button onclick="addDigit('1')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">1</button>
-        <button onclick="addDigit('2')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">2</button>
-        <button onclick="addDigit('3')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">3</button>
-        <button onclick="addDigit('4')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">4</button>
-        <button onclick="addDigits('5', '5')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">5</button>
-        <button onclick="addDigit('6')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">6</button>
-        <button onclick="addDigit('7')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">7</button>
-        <button onclick="addDigit('8')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">8</button>
-        <button onclick="addDigit('9')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">9</button>
-        <button onclick="clearPin()" class="py-4 bg-red-100 text-red-700 rounded-xl text-sm font-bold">BORRAR</button>
-        <button onclick="addDigit('0')" class="py-4 bg-maleza-cream hover:bg-maleza-light/20 rounded-xl text-xl font-bold">0</button>
-        <button onclick="submitPin()" class="py-4 bg-maleza text-white rounded-xl text-sm font-bold">ENTRAR</button>
-      </div>
-      <p class="text-[11px] text-gray-400">Prueba: Mesero (1111) | Caja (1234) | Dueño (0000)</p>
-    </div>
-  </div>
-
-  <!-- BARRA SUPERIOR (SESIÓN ACTIVA) -->
-  <header id="top-bar" class="hidden bg-maleza-dark text-white px-4 py-3 flex justify-between items-center shadow">
-    <div>
-      <span class="font-bold text-lg">Taquería POS</span>
-      <span id="user-badge" class="ml-2 text-xs bg-maleza-accent px-2 py-1 rounded-full"></span>
-    </div>
-    <div class="flex items-center gap-3">
-      <span id="db-status" class="text-xs px-2 py-1 rounded bg-amber-500/20 text-amber-300">Conectando a BD...</span>
-      <button onclick="logout()" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg">Cerrar Sesión</button>
-    </div>
-  </header>
-
-  <!-- VISTA MESERO Y CAJA (CAPTURA + CORTE BLINDADO) -->
-  <main id="pos-screen" class="hidden max-w-5xl mx-auto p-4 grid md:grid-cols-3 gap-6">
-    <!-- Menú -->
-    <div class="md:col-span-2 space-y-4">
-      <div class="bg-white p-4 rounded-xl shadow-sm flex flex-wrap gap-3 items-center justify-between">
-        <label class="font-semibold text-sm">Destino del pedido:</label>
-        <select id="order-table" class="border rounded-lg px-3 py-2 bg-maleza-cream font-medium text-sm">
-          <option value="Mesa 1">Mesa 1</option>
-          <option value="Mesa 2">Mesa 2</option>
-          <option value="Mesa 3">Mesa 3</option>
-          <option value="Mesa 4">Mesa 4</option>
-          <option value="Para Llevar">Para Llevar</option>
-        </select>
-      </div>
-
-      <div id="menu-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
-
-      <!-- Listado de folios del día -->
-      <div class="bg-white p-4 rounded-xl shadow-sm">
-        <div class="flex justify-between items-center mb-3">
-          <h2 class="font-bold text-sm">Órdenes del Turno (Vista Operativa)</h2>
-          <button id="btn-corte-caja" onclick="exportBlindCSV()" class="hidden bg-maleza-accent text-white text-xs px-3 py-1.5 rounded-lg font-semibold">
-            Descargar Corte Operativo (CSV)
-          </button>
-        </div>
-        <div id="blind-orders-list" class="space-y-2 text-sm max-h-60 overflow-y-auto"></div>
-      </div>
-    </div>
-
-    <!-- Carrito Actual -->
-    <div class="bg-white p-4 rounded-xl shadow-sm flex flex-col justify-between h-fit">
-      <div>
-        <h2 class="font-bold border-b pb-2 mb-3">Orden Actual</h2>
-        <div id="cart-items" class="space-y-2 text-sm min-h-[120px]">
-          <p class="text-gray-400 text-xs">Selecciona productos...</p>
-        </div>
-      </div>
-      <div class="border-t pt-3 mt-4">
-        <div class="flex justify-between font-bold text-lg mb-3">
-          <span>Total Orden:</span>
-          <span id="cart-total">$0</span>
-        </div>
-        <button onclick="sendOrder()" class="w-full py-3 bg-maleza hover:bg-maleza-dark text-white font-bold rounded-xl">
+      <p id="sendOrder()" class="w-full py-3 bg-maleza hover:bg-maleza-dark text-white font-bold rounded-xl">
           Enviar Orden a Cocina
         </button>
       </div>
@@ -179,16 +105,16 @@
     let cart = [];
     let orders = [];
 
-    // Sincronización con Firestore
+    // Sincronización robusta con Firestore
     try {
       const q = query(collection(db, COLECCION_ORDENES), orderBy("creadoAt", "desc"));
       onSnapshot(q, (snapshot) => {
         orders = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
         document.getElementById("db-status").textContent = "BD En Vivo";
-        document.getElementById("db-status").className = "text-xs px-2 py-1 rounded bg-emerald-500/20 text-emerald-300";
+        document.getElementById("db-status").className = "text-xs px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold";
         updateInterface();
       }, (err) => {
-        console.warn("Modo offline o esperando reglas:", err.message);
+        console.warn("Error en suscripción Firestore, usando respaldo local:", err.message);
         loadLocalOrders();
       });
     } catch (e) {
@@ -198,7 +124,7 @@
     function loadLocalOrders() {
       orders = JSON.parse(localStorage.getItem('taqueria_orders') || '[]');
       document.getElementById("db-status").textContent = "BD Local";
-      document.getElementById("db-status").className = "text-xs px-2 py-1 rounded bg-amber-500/20 text-amber-300";
+      document.getElementById("db-status").className = "text-xs px-2 py-1 rounded bg-amber-500/20 text-amber-300 font-bold";
       updateInterface();
     }
 
@@ -217,6 +143,7 @@
       }
     }
 
+    window.addDigits = function(d1, d2) { addDigit(d1); addDigit(d2); };
     window.addDigit = function(d) {
       if (currentPin.length < 4) {
         currentPin += d;
@@ -330,10 +257,10 @@
         await addDoc(collection(db, COLECCION_ORDENES), newOrder);
         alert(`Orden ${newOrder.folio} enviada a cocina exitosamente.`);
       } catch (e) {
-        console.warn("Guardando localmente: ", e.message);
+        console.warn("Error enviando a Firestore, guardando localmente: ", e.message);
         orders.unshift({ id: 'local_' + Date.now(), ...newOrder });
         saveLocalOrders();
-        alert(`Orden guardada localmente.`);
+        alert(`Orden guardada localmente por falta de conexión.`);
       }
 
       cart = [];
